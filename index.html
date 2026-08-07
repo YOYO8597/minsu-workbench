@@ -1,0 +1,915 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>民宿统计工作台</title>
+<style>
+  :root{
+    --charcoal:#4D4542;
+    --bg:#A5D6D8;
+    --card:rgba(249,233,217,.94);
+    --line:#E8E8C6;
+    --text:#4D4542;
+    --muted:#7D7572;
+    --green:#7A9A7A;
+    --blue:#7FA3A8;
+    --mint:#A5D6D8;
+    --sand:#E8E8C6;
+    --cream:#F9E9D9;
+    --rose:#D9A5A5;
+    --rose-soft:#F5E6E4;
+    --sky-soft:rgba(165,214,216,.22);
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0;
+    font-family:"PingFang SC","Microsoft YaHei",-apple-system,sans-serif;
+    background:linear-gradient(135deg,#A5D6D8 0%,#BFE0E1 45%,#E8E8C6 100%);
+    background-attachment:fixed;
+    color:var(--text);
+    padding:20px;
+    min-height:100vh;
+    -webkit-font-smoothing:antialiased;
+  }
+  h1{font-size:22px;margin:0 0 16px;color:var(--charcoal);letter-spacing:.5px;display:flex;align-items:center;gap:8px}
+  .card{
+    background:var(--card);
+    backdrop-filter:blur(6px);
+    border:1px solid var(--line);
+    border-radius:18px;
+    padding:18px;
+    margin-bottom:14px;
+    box-shadow:0 8px 26px rgba(77,69,66,.08);
+  }
+  .summary{display:flex;flex-wrap:wrap;gap:12px;}
+  .stat{
+    flex:1;min-width:110px;
+    background:linear-gradient(160deg,#D8EBE8,#AFCFCC);
+    border:1px solid #8FC4C6;
+    border-radius:14px;padding:14px;
+    transition:transform .15s ease, box-shadow .15s ease;
+  }
+  .stat:hover{transform:translateY(-2px);box-shadow:0 10px 22px rgba(127,163,168,.2);}
+  .stat .k{font-size:12px;color:var(--muted)}
+  .stat .v{font-size:18px;font-weight:700;margin-top:6px;color:var(--charcoal);}
+  .stat .v.profit{color:var(--green)}
+  .stat .v.due{color:#B07070}
+  .remind .item{
+    background:var(--rose-soft);border:1px solid #E8CFCF;color:#B07070;
+    border-radius:12px;padding:10px 12px;margin-top:10px;font-weight:600;
+    box-shadow:0 4px 12px rgba(185,112,112,.12);
+  }
+  .remind .item.land{
+    background:var(--sky-soft);border-color:#A5D6D8;color:#5A8A8C;
+    box-shadow:0 4px 12px rgba(90,138,140,.12);
+  }
+  .remind .item .rdue{color:#C0392B;font-weight:800}
+  .remind .item .ldue{color:#B5852A;font-weight:800}
+  label{display:block;font-size:13px;margin:10px 0 5px;color:#6D6562;font-weight:500}
+  input,select{
+    width:100%;padding:10px 12px;
+    border:1px solid var(--line);border-radius:12px;font-size:14px;
+    background:#FDF8F2;color:var(--text);
+    transition:border-color .15s ease, box-shadow .15s ease;
+  }
+  input:focus,select:focus{
+    outline:none;border-color:var(--mint);
+    box-shadow:0 0 0 3px rgba(165,214,216,.25);
+    background:#fff;
+  }
+  .row{display:flex;gap:10px;flex-wrap:wrap}
+  .row > div{flex:1;min-width:110px}
+  .check{display:flex;align-items:center;gap:6px;margin-top:18px;font-size:14px;color:#6D6562;font-weight:500}
+  .check input{width:auto}
+  button{
+    background:linear-gradient(135deg,#A5D6D8,#7FA3A8);
+    color:#fff;border:0;border-radius:12px;padding:11px 18px;font-size:14px;
+    cursor:pointer;margin-top:14px;font-weight:600;
+    box-shadow:0 6px 16px rgba(127,163,168,.3);
+    transition:transform .12s ease, box-shadow .12s ease;
+  }
+  button:hover{transform:translateY(-1px);box-shadow:0 9px 20px rgba(127,163,168,.38);}
+  button:active{transform:translateY(0);}
+  button.ghost{background:#F9E9D9;color:#4D4542;border:1px solid var(--line);box-shadow:none;}
+  button.ghost:hover{background:#E8E8C6;color:#4D4542;border-color:#D4CEAA;}
+  button.sm{margin:0;padding:6px 12px;font-size:12px;border-radius:10px;box-shadow:0 4px 10px rgba(77,69,66,.12);}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{border-bottom:1px solid #EBE4D6;padding:11px 8px;text-align:left;vertical-align:top}
+  th{color:var(--muted);font-weight:600;font-size:12px;letter-spacing:.3px}
+  tbody tr{transition:background .12s ease}
+  tbody tr:hover{background:#F7F2EA}
+  tr.soon{background:#F5E6E4}
+  tr.soon:hover{background:#F0DDD8}
+  tr.total{font-weight:700;background:#E8E8C6}
+  .tag{display:inline-block;background:#E8E8C6;border-radius:8px;padding:3px 8px;font-size:11px;color:#6D6562}
+  .tag.due{background:#F5E6E4;color:#B07070}
+  .tag.paid{background:#E4EEE4;color:#5A7A5A}
+  .tag.future{background:#EAF4F5;color:#5A8A8C}
+  .tag.stayed{background:#E4EEE4;color:#5A7A5A}
+  /* 订单卡片（手机端友好） */
+  .ocard{border:1px solid #E8E8C6;border-radius:14px;padding:14px;margin-bottom:12px;background:rgba(255,253,249,.9);box-shadow:0 2px 8px rgba(77,69,66,.05)}
+  .ocard.soon{border-color:#F0C5C5;background:#FFF6F4}
+  .ocard-top{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap}
+  .oguest{font-size:17px;font-weight:700;color:var(--charcoal)}
+  .odate{font-size:14px;font-weight:800;color:#3F6B6D;background:#E8F2F3;padding:4px 11px;border-radius:999px;white-space:nowrap;letter-spacing:.3px}
+  .oinfo{display:flex;flex-wrap:wrap;gap:6px 14px;margin:8px 0;font-size:13px;color:#6D6562}
+  .omoney{display:flex;flex-wrap:wrap;gap:10px 18px;margin:10px 0;padding:10px 0;border-top:1px dashed #E8E8C6;border-bottom:1px dashed #E8E8C6}
+  .omoney .k{font-size:11px;color:#9A9088;display:block;margin-bottom:2px}
+  .omoney b{font-size:15px;color:var(--charcoal)}
+  .obadges{display:flex;flex-wrap:wrap;gap:8px;margin:2px 0 10px}
+  .badge{font-size:13px;font-weight:700;padding:5px 12px;border-radius:999px;white-space:nowrap}
+  .badge.due{background:#FDEDED;color:#C0392B;border:1px solid #F0C5C5}
+  .badge.paid{background:#E4EEE4;color:#3F7A4F;border:1px solid #B6D9BE}
+  .badge.ldue{background:#FBEAD0;color:#9A7012;border:1px solid #EAD09A}
+  .onote{font-size:13px;color:#6D6562;margin:6px 0;font-style:italic}
+  .oacts{display:flex;gap:8px;flex-wrap:wrap}
+  button.now{margin:0 0 0 10px;background:#5A8A8C;color:#fff;border-color:#5A8A8C}
+  button.now:hover{background:#4A7678}
+  tr.future-row{background:#EAF4F5}
+  tr.future-row:hover{background:#E0EFF0}
+  tr.stayed-row{background:#F4F0E8}
+  tr.stayed-row:hover{background:#ECE8DC}
+  .tabs{display:flex;gap:10px;margin-bottom:14px;flex-wrap:wrap}
+  .tab{
+    padding:9px 16px;border:1px solid var(--line);border-radius:22px;
+    background:rgba(249,233,217,.8);cursor:pointer;font-size:14px;color:#6D6562;
+    transition:all .15s ease;
+  }
+  .tab:hover{background:#F9E9D9;color:#4D4542;}
+  .tab.on{
+    background:linear-gradient(135deg,#A5D6D8,#7FA3A8);color:#fff;border-color:transparent;
+    box-shadow:0 6px 16px rgba(127,163,168,.3);
+  }
+  .hint{font-size:12px;color:var(--muted);margin-top:8px;line-height:1.6}
+  .empty{color:var(--muted);font-size:13px;padding:10px 0}
+  .sec{font-size:13px;font-weight:700;color:#4D4542;margin:16px 0 4px;display:block;
+    padding-left:10px;border-left:3px solid var(--mint);}
+  .sec.blue{color:#5A8A8C;border-left-color:var(--mint)}
+  .pill{font-size:12px;font-weight:600;padding:4px 12px;border-radius:999px;white-space:nowrap}
+  .pill.ok{background:#DCEFE0;color:#3F7A4F;border:1px solid #B6D9BE}
+  .pill.warn{background:#FBEAD0;color:#9A7012;border:1px solid #EAD09A}
+  .pill.bad{background:#F5DCDC;color:#B05454;border:1px solid #E8B8B8}
+  .pill.wait{background:#E3EEF2;color:#5A8A8C;border:1px solid #BcdBdf}
+  .pill.off{background:#EFEAE3;color:#9A9088;border:1px solid #E0D8CE}
+  .sb-help a{color:#5A8A8C;font-weight:700}
+  .sb-help b{color:#4D4542}
+  /* 日历 */
+  #calBody{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+  .cal-nav{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+  .cal-nav .mid{font-size:16px;font-weight:700;color:var(--charcoal)}
+  .cal-nav button{margin:0;padding:7px 14px;font-size:13px;border-radius:10px}
+  .cal-mode{display:flex;gap:8px;margin-bottom:12px}
+  .cal-mode .tab{padding:6px 14px;font-size:13px}
+  .cal-dow{text-align:center;font-size:12px;color:var(--muted);font-weight:600;padding:4px 0}
+  .cal-cell{border-radius:12px;padding:8px 6px;min-height:58px;background:linear-gradient(135deg,#A5D6D8,#7FA3A8);border:1px solid #7FA3A8;cursor:pointer;transition:transform .12s ease,box-shadow .12s ease;color:#fff}
+  .cal-cell:hover{transform:translateY(-2px);box-shadow:0 6px 14px rgba(127,163,168,.25)}
+  .cal-cell .d{font-size:13px;font-weight:700;color:#fff}
+  .cal-cell .n{font-size:11px;color:rgba(255,255,255,.9);margin-top:4px}
+  .cal-cell.has .d{color:#E23B3B;font-weight:700}
+  .cal-cell.has .n{color:#E23B3B;font-weight:700}
+  .cal-m.has .mn,.cal-m.has .mc{color:#E23B3B;font-weight:700}
+  .cal-cell.empty{background:transparent;border:0;cursor:default;color:inherit}
+  .cal-cell.empty:hover{transform:none;box-shadow:none}
+  .cal-0{background:linear-gradient(135deg,#A5D6D8,#7FA3A8)}
+  .cal-1{background:linear-gradient(135deg,#90CBC6,#6A999D)}
+  .cal-2{background:linear-gradient(135deg,#6BB8B1,#558486)}
+  .cal-3{background:linear-gradient(135deg,#4AA39C,#467779)}
+  .cal-4{background:linear-gradient(135deg,#E8C46C,#D9A55C)}
+  .cal-5{background:linear-gradient(135deg,#D98A8A,#B07070)}
+  .cal-detail{margin-top:14px}
+  .cal-year{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+  .cal-m{border-radius:14px;padding:16px 10px;text-align:center;cursor:pointer;border:1px solid rgba(255,255,255,.25);transition:transform .12s ease,box-shadow .12s ease;color:#fff}
+  .cal-m:hover{transform:translateY(-2px);box-shadow:0 8px 18px rgba(127,163,168,.25)}
+  .cal-m .mn{font-size:15px;font-weight:700;color:#fff}
+  .cal-m .mc{font-size:13px;color:rgba(255,255,255,.9);margin-top:6px}
+  .ledger{margin-top:14px}
+  .note-cell{max-width:160px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .calc{background:var(--sky-soft);border:1px solid #A5D6D8;border-radius:12px;padding:10px 12px;margin-top:12px;font-size:13px;color:#4D4542;line-height:1.7}
+  .calc b{color:#5A8A8C;font-size:16px}
+  input[readonly]{background:#EFE7DB;color:#7D7572;cursor:default}
+  .export-box{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+  .search-row{margin:0 0 12px}
+  .search-row input{width:100%;box-sizing:border-box;padding:11px 14px;border:1px solid #E0D8CE;border-radius:12px;font-size:15px;background:#FFFBF5;color:var(--charcoal)}
+  .search-row input:focus{outline:none;border-color:var(--mint);box-shadow:0 0 0 3px rgba(135,193,187,.25)}
+  .export-box strong{font-size:15px;color:var(--charcoal)}
+  .smart{margin-bottom:12px;background:#F4F0E8;border:1px dashed #C8C29E;border-radius:14px;padding:12px}
+  .smart summary{cursor:pointer;font-weight:600;color:#4D4542;font-size:14px;list-style:none}
+  .smart summary::-webkit-details-marker{display:none}
+  .smart summary::before{content:"▸ "}
+  .smart[open] summary::before{content:"▾ "}
+  .smart textarea{width:100%;margin-top:10px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;font-size:14px;background:#FDF8F2;color:var(--text);resize:vertical;font-family:inherit}
+  .smart textarea:focus{outline:none;border-color:var(--mint);box-shadow:0 0 0 3px rgba(165,214,216,.25)}
+  .smart .hint{margin-top:8px}
+  /* 入住确认单弹层 */
+  .modal-mask{position:fixed;inset:0;background:rgba(77,69,66,.45);backdrop-filter:blur(2px);display:none;align-items:flex-start;justify-content:center;padding:24px;z-index:50;overflow:auto}
+  .modal-mask.show{display:flex}
+  .receipt{background:#FFFDF9;border:1px solid var(--line);border-radius:18px;max-width:560px;width:100%;box-shadow:0 20px 60px rgba(77,69,66,.3);overflow:hidden;margin:auto}
+  .receipt .rh{background:linear-gradient(135deg,#A5D6D8,#7FA3A8);color:#fff;padding:18px 22px}
+  .receipt .rh .t{font-size:19px;font-weight:700;letter-spacing:1px}
+  .receipt .rh .s{font-size:12px;opacity:.92;margin-top:4px}
+  .receipt .rb{padding:20px 22px}
+  .receipt .hi{color:#4D4542;line-height:1.85;font-size:14px}
+  .receipt .hi .ttl{font-weight:700;font-size:15px;color:var(--charcoal)}
+  .receipt .kv{display:flex;gap:8px;padding:7px 0;border-bottom:1px dashed #E8E8C6}
+  .receipt .kv .k{width:78px;color:#7D7572;flex:none}
+  .receipt .kv .v{color:#4D4542;font-weight:600;flex:1}
+  .receipt .tip{background:#F4F0E8;border-radius:12px;padding:12px 14px;margin-top:14px;font-size:13px;color:#6D6562;line-height:1.85}
+  .receipt .foot{margin-top:16px;text-align:right;font-size:13px;color:#7D7572;line-height:1.7}
+  .receipt .foot .name{font-weight:700;color:var(--charcoal);font-size:15px}
+  .receipt .acts{display:flex;gap:10px;padding:14px 22px;border-top:1px solid #E8E8C6;background:#FBF7EF}
+  .receipt .acts button{margin-top:0;flex:1}
+</style>
+</head>
+<body>
+<h1>🏠 民宿统计工作台</h1>
+<div id="syncBar" class="hint"><span id="sbText"></span><button class="sm now" id="sbNow">🔄 立即同步</button></div>
+
+<div class="card summary" id="summary"></div>
+
+<div class="card remind" id="remindCard">
+  <strong>⏰ 入住提醒（5 天内）</strong>
+  <div id="remindList"></div>
+  <span class="sec">💴 房东尾款待付（已入住未付）</span>
+  <div id="landlordDueList"></div>
+</div>
+
+<div class="card">
+  <strong>➕ 记一笔</strong>
+  <details class="smart">
+    <summary>📝 智能填入：粘贴订单文字，自动识别填入</summary>
+    <textarea id="smartText" rows="3" placeholder="把订单文字粘贴到这里，例如：客人 王先生，入住 2026-08-10，退房 2026-08-12，房费 1000，清扫费 100，房东房费 800，房东清扫费 50…"></textarea>
+    <button class="sm" id="smartBtn" style="margin-top:8px">解析并填入</button>
+    <div id="smartMsg" class="hint"></div>
+  </details>
+  <span class="sec">客户栏（收客人的钱）</span>
+  <div class="row">
+    <div><label>客人名字</label><input id="guest" placeholder="如：王先生"></div>
+    <div><label>房源</label><select id="house"></select></div>
+    <div><label>备注（可选）</label><input id="note" placeholder="如：带小孩、晚退房"></div>
+  </div>
+  <div class="row">
+    <div><label>入住人数（可选）</label><input id="guestCount" type="number" min="1" placeholder="如：2"></div>
+  </div>
+  <div class="row">
+    <div><label>民宿地址（可选，留空则用设置里的默认地址）</label><input id="orderAddr" placeholder="如：大阪市浪速区xxx"></div>
+  </div>
+  <div class="row">
+    <div><label>入住日期</label><input id="checkin" type="date"></div>
+    <div><label>退房日期</label><input id="checkout" type="date"></div>
+    <div><label>入住晚数（自动）</label><input id="gNights" readonly placeholder="0"></div>
+  </div>
+  <div class="row">
+    <div><label>每晚价格 (¥/晚)</label><input id="gPrice" type="number" min="0" placeholder="如：500"></div>
+    <div><label>清扫费</label><input id="gClean" type="number" min="0" placeholder="0"></div>
+    <div><label>已收定金</label><input id="gDeposit" type="number" min="0" placeholder="0"></div>
+    <div class="check"><input type="checkbox" id="gCleanWaived"> 客户清扫费免除</div>
+  </div>
+  <div class="calc" id="gCalc">待收尾款（自动算出）：<b>¥0</b></div>
+  <span class="sec blue">房东栏（给房东的钱，定金先给，尾款入住后给）</span>
+  <div class="row">
+    <div><label>每晚价格 (¥/晚)</label><input id="lPrice" type="number" min="0" placeholder="如：400"></div>
+    <div><label>清扫费</label><input id="lClean" type="number" min="0" placeholder="0"></div>
+    <div><label>已付定金</label><input id="lDeposit" type="number" min="0" placeholder="0"></div>
+    <div class="check"><input type="checkbox" id="lPaid"> 房东尾款已付</div>
+  </div>
+  <div class="calc" id="lCalc">待付房东尾款（自动算出）：<b>¥0</b></div>
+  <div class="row">
+    <div><label>其他成本（水电/杂费，可选）</label><input id="otherCost" type="number" min="0" placeholder="0"></div>
+  </div>
+  <button id="saveBtn">保存</button>
+  <div class="hint">「入住晚数」按入住/退房自动算；「客收 / 给房东 / 统计成本 / 利润 / 尾款」都自动算。客收 = 每晚价 × 晚数 +（未免除的）清扫费；尾款 = 每晚价 × 晚数 + 清扫费 − 已收定金。</div>
+</div>
+
+<div class="tabs">
+  <div class="tab on" id="tabOrders">📋 订单表</div>
+  <div class="tab" id="tabHouses">🏘️ 房源</div>
+  <div class="tab" id="tabCustomers">👤 客户</div>
+  <div class="tab" id="tabStats">📊 利润统计</div>
+  <div class="tab" id="tabStay">📅 入住总览</div>
+    <div class="tab" id="tabCal">📆 日历</div>
+    <div class="tab" id="tabSettings">⚙️ 设置</div>
+  </div>
+
+<div class="card" id="ordersCard">
+  <div class="export-box">
+    <strong>📋 订单表</strong>
+    <button class="sm" id="exportBtn" style="margin:0">📤 导出CSV</button>
+  </div>
+  <div class="search-row">
+    <input id="orderSearch" placeholder="🔍 搜客户姓名 / 入住时间 / 房源 / 房东…">
+  </div>
+  <div id="ordersWrap"></div>
+</div>
+
+<div class="card" id="housesCard" style="display:none">
+  <div class="row">
+    <div><label>房东名</label><input id="landlord" placeholder="如：李房东"></div>
+    <div><label>房源名</label><input id="hname" placeholder="如：樱花公寓A栋"></div>
+    <div><label>地址</label><input id="haddr" placeholder="如：大阪市xxx"></div>
+  </div>
+  <button id="addHouse">添加房源</button>
+  <div id="housesWrap" style="margin-top:10px"></div>
+  <div id="landlordWrap" class="ledger"></div>
+</div>
+
+<div class="card" id="customersCard" style="display:none">
+  <div id="customersWrap"></div>
+</div>
+
+<div class="card" id="statsCard" style="display:none">
+  <div id="statsWrap"></div>
+</div>
+
+<div class="card" id="stayCard" style="display:none">
+  <div id="stayWrap"></div>
+</div>
+
+<div class="card" id="calCard" style="display:none">
+  <div class="cal-mode">
+    <div class="tab on" id="calModeMonth">🗓️ 月视图</div>
+    <div class="tab" id="calModeYear">📊 全年高峰</div>
+  </div>
+  <div class="cal-nav">
+    <button id="calPrev">‹ 上一月</button>
+    <div class="mid" id="calTitle"></div>
+    <button id="calNext">下一月 ›</button>
+  </div>
+  <div id="calBody"></div>
+  <div class="cal-detail" id="calDetail"></div>
+</div>
+
+<div class="card" id="settingsCard" style="display:none">
+  <div class="sec">🏷️ 我的民宿信息（用于生成给客人的入住确认单）</div>
+  <div class="row">
+    <div><label>民宿名称</label><input id="mineName" placeholder="如：悠家民宿"></div>
+    <div><label>联系电话（可选）</label><input id="mineTel" placeholder="如：138xxxx"></div>
+  </div>
+  <div class="row">
+    <div><label>民宿地址</label><input id="mineAddr" placeholder="如：大阪市浪速区xxx"></div>
+  </div>
+  <div class="hint">填好后会自动保存。「民宿名称」用于确认单抬头；「民宿地址」作为默认地址，每单可在「记一笔」的客户栏里单独填写民宿地址（优先使用）。联系电话已不再显示在确认单，可不填。</div>
+  <div class="sec">💾 数据备份与恢复（防丢失）</div>
+  <div class="row">
+    <button class="sm" id="backupBtn" style="margin-top:0">⬇️ 导出备份(JSON)</button>
+    <button class="sm ghost" id="importBtn" style="margin-top:0">⬆️ 导入备份</button>
+    <input type="file" id="importFile" accept="application/json,.json" style="display:none">
+  </div>
+  <div class="hint">⚠️ 本工作台数据存在<strong>本地浏览器</strong>，换设备 / 清缓存 / 重装会丢。请定期「导出备份」存到微信文件传输助手 / 云盘；换设备或误删时「导入备份」即可恢复。<strong>云端只是打开网页，不存您的数据。</strong></div>
+  <div class="sec blue">☁️ 云端同步（手机 / 电脑自动同步 · Supabase）</div>
+  <div class="hint">把订单数据存到云端，手机和电脑打开同一个链接就<strong>自动同步</strong>，再也不用手动备份。只需 3 步：① 去 Supabase 免费建个项目；② 复制项目 URL 和 anon 密钥；③ 粘贴到下面点「启用同步」。</div>
+  <div class="row">
+    <div style="flex:2"><label>① Supabase 项目 URL</label><input id="sbUrl" placeholder="如：https://xxxx.supabase.co"></div>
+  </div>
+  <div class="row">
+    <div style="flex:2"><label>② anon 公开密钥（Project API key，很长一串）</label><input id="sbKey" type="password" placeholder="如：eyJhbGciOiJIUzI1Ni...（很长）" autocomplete="off"></div>
+  </div>
+  <div class="row" style="align-items:center">
+    <button class="sm" id="sbEnable">🚀 启用同步</button>
+    <button class="sm ghost" id="sbSql" title="复制建表 SQL，去 Supabase 控制台 SQL Editor 粘贴运行一次">📋 复制建表SQL</button>
+    <button class="sm ghost" id="sbDisable" style="display:none">🔌 断开同步</button>
+    <span id="sbStatus" class="pill off" style="margin-left:auto">⚪ 未配置（本地模式）</span>
+  </div>
+  <div id="sbHelp" class="hint sb-help" style="display:none"></div>
+</div>
+
+<div class="modal-mask" id="modalMask" onclick="if(event.target===this)closeConfirm()">
+  <div class="receipt">
+    <div class="rh"><div class="t">入住确认单</div><div class="s" id="receiptSub"></div></div>
+    <div class="rb" id="receiptBody"></div>
+    <div class="acts">
+      <button class="sm ghost" onclick="closeConfirm()">关闭</button>
+      <button class="sm" onclick="copyConfirm()">📋 复制全文</button>
+      <button class="sm" onclick="printConfirm()">🖨️ 打印/另存</button>
+    </div>
+    <textarea id="receiptText" style="display:none"></textarea>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const LS_ORDERS='mh_orders', LS_HOUSES='mh_houses';
+let orders=JSON.parse(localStorage.getItem(LS_ORDERS)||'[]');
+let houses=JSON.parse(localStorage.getItem(LS_HOUSES)||'[]');
+orders=orders.map(o=>{
+  if(o.gPrice===undefined){ o.gPrice=(Number(o.deposit)||0)+(Number(o.balance)||0); o.gClean=0; o.gDeposit=Number(o.deposit)||0; }
+  if(o.lPrice===undefined){ o.lPrice=(Number(o.lDeposit)||0)+(Number(o.lBalance)||0); o.lClean=0; o.lDeposit=Number(o.lDeposit)||0; }
+  if(o.otherCost===undefined) o.otherCost=0;
+  if(o.gCleanWaived===undefined) o.gCleanWaived=false;
+  // 一次性迁移：旧版“入住价格”是总价，转为“每晚单价”
+  if(o.nightly===undefined){
+    const n=Math.max(1,nightsBetween(o.checkin,o.checkout));
+    o.gPrice=Math.round((Number(o.gPrice)||0)/n);
+    o.lPrice=Math.round((Number(o.lPrice)||0)/n);
+    o.nightly=true;
+  }
+  return o;
+});
+localStorage.setItem(LS_ORDERS,JSON.stringify(orders));
+const $=id=>document.getElementById(id);
+const DEFAULT_SB_URL='https://pgekzatgufjzxuvmdfxe.supabase.co';
+const DEFAULT_SB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBnZWt6YXRndWZqenh1dm1kZnhlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODYwNTQ1NjQsImV4cCI6MjEwMTYzMDU2NH0.4ntL_R-Ean-FgpkBBnpZqtmR3b6-Ibf4FbIKCqqXAk4';
+let sb=null;
+function initSupabase(){
+  if(!settings.sbConfigured && (!settings.sbUrl || !settings.sbKey)){
+    settings.sbUrl=DEFAULT_SB_URL; settings.sbKey=DEFAULT_SB_KEY; settings.sbConfigured=true;
+    try{ localStorage.setItem(LS_SETTINGS,JSON.stringify(settings)); }catch(e){}
+  }
+  const url=settings.sbUrl||'', key=settings.sbKey||'';
+  sb=null;
+  if(url && key && typeof supabase!=='undefined'){ try{ sb=supabase.createClient(url,key); }catch(e){ sb=null; } }
+}
+let localSavedAt=Date.now();
+async function pushSync(){ if(!sb) return; try{ await sb.from('mh_sync').upsert({id:'main',payload:{orders,houses,settings},updated_at:new Date().toISOString()}); localSavedAt=Date.now(); }catch(e){} }
+async function pullSync(){ if(!sb) return; try{ const {data,error}=await sb.from('mh_sync').select('payload,updated_at').eq('id','main').single(); if(error) return; if(data&&data.updated_at){ const ct=new Date(data.updated_at).getTime(); if(ct>localSavedAt){ const p=data.payload||{}; orders=p.orders||[]; houses=p.houses||[]; settings=Object.assign({},settings,p.settings||{}); localStorage.setItem(LS_ORDERS,JSON.stringify(orders)); localStorage.setItem(LS_HOUSES,JSON.stringify(houses)); localStorage.setItem(LS_SETTINGS,JSON.stringify(settings)); loadSettings(); initSupabase(); localSavedAt=ct; render(); } } }catch(e){} }
+function sbStatus(cls,txt){ const s=$('sbStatus'); if(!s) return; s.className='pill '+cls; s.textContent=txt; }
+async function enableSync(){
+  const url=$('sbUrl').value.trim(), key=$('sbKey').value.trim();
+  if(!url||!key){ alert('请先填写 Supabase 项目 URL 和 anon 密钥'); return; }
+  settings.sbUrl=url; settings.sbKey=key; localStorage.setItem(LS_SETTINGS,JSON.stringify(settings));
+  initSupabase();
+  if(!sb){ sbStatus('bad','❌ 初始化失败（密钥格式可能有误）'); return; }
+  sbStatus('wait','⏳ 正在连接云端…');
+  const {error}=await sb.from('mh_sync').select('id').limit(1);
+  if(error && /relation|does not exist|404|42P01|schema/i.test(error.message||String(error.code||''))){
+    sbStatus('warn','⚠️ 连接成功，还差一步：建表');
+    $('sbHelp').style.display='block';
+    $('sbHelp').innerHTML='✅ 连接成功！但云端还差一个数据表。请按以下操作（<b>只需做一次</b>）：<br>① 打开 <a href="https://supabase.com/dashboard" target="_blank">Supabase 控制台</a> → 你的项目 → 左侧 <b>SQL Editor</b>；<br>② 点本页「📋 复制建表SQL」按钮，把 SQL 粘贴进去，点 <b>Run</b>；<br>③ 回到这里刷新页面，即自动开始同步。';
+    $('sbDisable').style.display='inline-block';
+    return;
+  }
+  if(error){ sbStatus('bad','❌ 连接失败：'+(error.message||error.code)); return; }
+  sbStatus('ok','🟢 已连接，同步中');
+  $('sbHelp').style.display='none';
+  $('sbDisable').style.display='inline-block';
+  pushSync(); pullSync(); setInterval(()=>pullSync(),15000);
+}
+function copySql(){
+  const sql="create table if not exists mh_sync (\n  id text primary key,\n  payload jsonb not null,\n  updated_at timestamptz default now()\n);\nalter table mh_sync enable row level security;\ncreate policy \"mh_all\" on mh_sync for all using (true) with check (true);";
+  if(navigator.clipboard&&navigator.clipboard.writeText){ navigator.clipboard.writeText(sql).then(()=>alert('已复制建表 SQL，去 Supabase 控制台 SQL Editor 粘贴并 Run 即可')).catch(()=>fallbackCopySql(sql)); }
+  else fallbackCopySql(sql);
+}
+function fallbackCopySql(sql){ const ta=document.createElement('textarea'); ta.value=sql; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta); alert('已复制建表 SQL，去 Supabase 控制台 SQL Editor 粘贴并 Run 即可'); }
+function disableSync(){
+  if(!confirm('确定断开云端同步？本地数据会保留，云端不再更新。')) return;
+  settings.sbUrl=''; settings.sbKey=''; localStorage.setItem(LS_SETTINGS,JSON.stringify(settings));
+  initSupabase();
+  sbStatus('off','⚪ 已断开（本地模式）');
+  $('sbDisable').style.display='none';
+  $('sbHelp').style.display='none';
+}
+function setSbText(t){ const el=$('sbText'); if(el) el.textContent=t; }
+async function syncNow(){
+  const btn=$('sbNow');
+  if(!sb){ alert('当前是本地模式，未开启云端同步。\n开启方法：进入「⚙️ 设置」底部「☁️ 云端同步」填写 Supabase 信息并启用。'); return; }
+  const old=btn.textContent; btn.disabled=true; btn.textContent='⏳ 同步中…'; setSbText('⏳ 正在同步…');
+  try{ await pushSync(); await pullSync(); sbStatus('ok','🟢 已同步 · '+new Date().toLocaleTimeString('zh-CN')); setSbText('☁️ 云端同步已开启（手机/电脑自动同步）· 刚刚已同步'); }
+  catch(e){ sbStatus('bad','❌ 同步失败，请重试'); setSbText('❌ 同步失败，请重试'); }
+  btn.disabled=false; btn.textContent=old;
+}
+const today=()=>{const d=new Date();d.setHours(0,0,0,0);return d;};
+function daysUntil(dateStr){ if(!dateStr) return 999; const d=new Date(dateStr); d.setHours(0,0,0,0); return Math.round((d-today())/86400000); }
+function money(n){ return (Number(n)||0).toLocaleString('zh-CN',{maximumFractionDigits:0}); }
+function nightsBetween(a,b){ if(!a||!b) return 0; const d1=new Date(a), d2=new Date(b); d1.setHours(0,0,0,0); d2.setHours(0,0,0,0); return Math.max(0, Math.round((d2-d1)/86400000)); }
+function nightsOf(o){ return nightsBetween(o.checkin,o.checkout); }
+function save(){ localStorage.setItem(LS_ORDERS,JSON.stringify(orders)); localStorage.setItem(LS_HOUSES,JSON.stringify(houses)); render(); pushSync(); }
+function renderHousesSelect(){ const s=$('house'); s.innerHTML='<option value="">— 选房源 —</option>'+houses.map(h=>`<option value="${h.id}">${h.name}（${h.landlord}）</option>`).join(''); }
+function houseInfo(id){ const h=houses.find(x=>x.id===id); return h?{name:h.name,landlord:h.landlord}:{name:'—',landlord:'—'}; }
+function guestClean(o){ return o.gCleanWaived?0:(Number(o.gClean)||0); }
+function guestIn(o){ const n=nightsOf(o); return (Number(o.gPrice)||0)*n+guestClean(o); }
+function landlordOut(o){ const n=nightsOf(o); return (Number(o.lPrice)||0)*n+(Number(o.lClean)||0); }
+function statCost(o){ return landlordOut(o)+(Number(o.otherCost)||0); }
+function profitOf(o){ return guestIn(o)-statCost(o); }
+function gBalanceOf(o){ const n=nightsOf(o); return Math.max(0,(Number(o.gPrice)||0)*n+guestClean(o)-(Number(o.gDeposit)||0)); }
+function lBalanceOf(o){ const n=nightsOf(o); return Math.max(0,(Number(o.lPrice)||0)*n+(Number(o.lClean)||0)-(Number(o.lDeposit)||0)); }
+function renderSummary(){
+  let gIn=0,lOut=0,other=0,stat=0,profit=0,lDue=0;
+  orders.forEach(o=>{ gIn+=guestIn(o); lOut+=landlordOut(o); other+=(Number(o.otherCost)||0); stat+=statCost(o); profit+=profitOf(o); if(!o.lPaid) lDue+=lBalanceOf(o); });
+  $('summary').innerHTML=`
+    <div class="stat"><div class="k">总收客钱</div><div class="v">¥${money(gIn)}</div></div>
+    <div class="stat"><div class="k">总给房东</div><div class="v">¥${money(lOut)}</div></div>
+    <div class="stat"><div class="k">总其他成本</div><div class="v">¥${money(other)}</div></div>
+    <div class="stat"><div class="k">统计成本</div><div class="v">¥${money(stat)}</div></div>
+    <div class="stat"><div class="k">总利润</div><div class="v profit">¥${money(profit)}</div></div>
+    <div class="stat"><div class="k">待付房东尾款</div><div class="v due">¥${money(lDue)}</div></div>`;
+}
+function renderRemind(){
+  const soon=orders.filter(o=>daysUntil(o.checkin)<=5 && daysUntil(o.checkin)>=0).sort((a,b)=>daysUntil(a.checkin)-daysUntil(b.checkin));
+  const el=$('remindList');
+  el.innerHTML = soon.length ? soon.map(o=>{ const info=houseInfo(o.house); const gBal=gBalanceOf(o), lBal=lBalanceOf(o); const due=gBal>0?` · <span class="rdue">待收尾款 ¥${money(gBal)}</span>`:''; const ldue=(lBal>0&&!o.lPaid)?` · <span class="ldue">房东尾款 ¥${money(lBal)}</span>`:''; return `<div class="item">${o.checkin} 入住 · ${o.guest}${due}${ldue} · 房源：${info.name}（房东：${info.landlord||'—'}）</div>`; }).join('') : '<div class="empty">近 5 天没有要入住的，安心。</div>';
+  const ld=orders.filter(o=>daysUntil(o.checkin)<=0 && !o.lPaid && lBalanceOf(o)>0).sort((a,b)=>daysUntil(a.checkin)-daysUntil(b.checkin));
+  const lel=$('landlordDueList');
+  lel.innerHTML = ld.length ? ld.map(o=>`<div class="item land">${o.checkin} 起 · 该付 ${houseInfo(o.house).name} 房东尾款 ¥${money(lBalanceOf(o))} · ${o.guest}</div>`).join('') : '<div class="empty">没有待付的房东尾款。</div>';
+}
+function renderOrders(){
+  const wrap=$('ordersWrap');
+  if(!orders.length){ wrap.innerHTML='<div class="empty">还没有订单，上面「记一笔」加一条吧。</div>'; return; }
+  const q=(($('orderSearch')&&$('orderSearch').value)||'').trim().toLowerCase();
+  let list=[...orders];
+  if(q){
+    list=list.filter(o=>{
+      const info=houseInfo(o.house);
+      return (o.guest||'').toLowerCase().includes(q)
+        || (o.checkin||'').toLowerCase().includes(q)
+        || (o.checkout||'').toLowerCase().includes(q)
+        || (info.name||'').toLowerCase().includes(q)
+        || (info.landlord||'').toLowerCase().includes(q)
+        || (o.orderAddr||'').toLowerCase().includes(q);
+    });
+  }
+  if(!list.length){ wrap.innerHTML='<div class="empty">没找到匹配「'+q+'」的订单。</div>'; return; }
+  const sorted=[...list].sort((a,b)=>(a.checkin||'').localeCompare(b.checkin||''));
+  let html='';
+  sorted.forEach(o=>{
+    const soon=daysUntil(o.checkin)<=5 && daysUntil(o.checkin)>=0;
+    const gBal=gBalanceOf(o), lBal=lBalanceOf(o), info=houseInfo(o.house);
+    const gTag = gBal>0 ? `<span class="badge due">⚠️ 待收尾款 ¥${money(gBal)}</span>` : `<span class="badge paid">✅ 已结清</span>`;
+    const lTag = lBal>0 ? (o.lPaid?`<span class="badge paid">房东尾款已付</span>`:`<span class="badge ldue">房东尾款待付 ¥${money(lBal)}</span>`) : '';
+    html+=`<div class="ocard ${soon?'soon':''}">
+      <div class="ocard-top"><div class="oguest">${o.guest}</div><div class="odate">${o.checkin} → ${o.checkout||'—'}</div></div>
+      <div class="oinfo"><span>🏠 ${info.name}（${info.landlord}）</span>${o.guestCount?`<span>👥 ${o.guestCount} 位</span>`:''}${o.orderAddr?`<span>📍 ${o.orderAddr}</span>`:''}</div>
+      <div class="omoney"><div><span class="k">客收</span><b>¥${money(guestIn(o))}</b></div><div><span class="k">给房东</span><b>¥${money(landlordOut(o))}</b></div><div><span class="k">利润</span><b>¥${money(profitOf(o))}</b></div></div>
+      <div class="obadges">${gTag}${lTag}</div>
+      ${o.note?`<div class="onote">📝 ${o.note}</div>`:''}
+      <div class="oacts"><button class="sm" onclick="openConfirm('${o.id}')">确认单</button><button class="sm ghost" onclick="editOrder('${o.id}')">编辑</button><button class="sm ghost" onclick="delOrder('${o.id}')">删</button></div>
+    </div>`;
+  });
+  wrap.innerHTML=html;
+}
+function renderHouses(){
+  const wrap=$('housesWrap');
+  if(!houses.length){ wrap.innerHTML='<div class="empty">还没有房源，下面加一个。</div>'; }
+  else { wrap.innerHTML='<table><tr><th>房东</th><th>房源名</th><th>地址</th><th></th></tr>'+houses.map(h=>`<tr><td>${h.landlord}</td><td>${h.name}</td><td>${h.addr}</td><td><button class="sm ghost" onclick="delHouse(\'${h.id}\')">删</button></td></tr>`).join('')+'</table>'; }
+  renderLandlord();
+}
+function renderLandlord(){
+  const wrap=$('landlordWrap');
+  if(!orders.length){ wrap.innerHTML=''; return; }
+  const map={};
+  houses.forEach(h=>{ if(!map[h.landlord]) map[h.landlord]={name:h.landlord,count:0,gin:0,lout:0,profit:0,lDue:0}; });
+  orders.forEach(o=>{ const info=houseInfo(o.house); const L=map[info.landlord]; if(!L) return; L.count++; L.gin+=guestIn(o); L.lout+=landlordOut(o); L.profit+=profitOf(o); if(!o.lPaid) L.lDue+=lBalanceOf(o); });
+  const names=Object.keys(map);
+  if(!names.length){ wrap.innerHTML=''; return; }
+  let h='<div class="sec">📒 房东对账（按房东汇总）</div><table><tr><th>房东</th><th>房源订单数</th><th>总收客</th><th>总给房东</th><th>利润</th><th>待付尾款</th></tr>';
+  names.forEach(n=>{ const L=map[n]; h+=`<tr><td>${L.name}</td><td>${L.count}</td><td>¥${money(L.gin)}</td><td>¥${money(L.lout)}</td><td>¥${money(L.profit)}</td><td>${L.lDue>0?'<span class="tag due">¥'+money(L.lDue)+'</span>':'<span class="tag paid">—</span>'}</td></tr>`; });
+  h+='</table>';
+  wrap.innerHTML=h;
+}
+let currentCustomer=null, customerNames=[];
+function renderCustomers(){
+  const wrap=$('customersWrap');
+  if(currentCustomer){
+    const list=orders.filter(o=>o.guest===currentCustomer).sort((a,b)=>(b.checkin||'').localeCompare(a.checkin||''));
+    let h=`<button class="sm ghost" onclick="currentCustomer=null;renderCustomers()">← 返回客户列表</button><div class="sec">${currentCustomer} 的入住历史（${list.length} 次）</div>`;
+    if(!list.length){ h+='<div class="empty">没有记录。</div>'; }
+    else{
+      h+='<table><tr><th>时间</th><th>人数</th><th>金额(客收)</th><th>房子</th><th>民宿地址</th><th>房东</th><th>清扫费</th><th>备注</th></tr>';
+      list.forEach(o=>{ const info=houseInfo(o.house); h+=`<tr><td>${o.checkin}→${o.checkout||'—'}</td><td>${o.guestCount?o.guestCount+' 位':'—'}</td><td>¥${money(guestIn(o))}</td><td>${info.name}</td><td>${o.orderAddr||'—'}</td><td>${info.landlord}</td><td>${o.gCleanWaived?'<span class="tag paid">免</span>':'¥'+money(o.gClean)}</td><td class="note-cell" title="${o.note||''}">${o.note||'—'}</td></tr>`; });
+      h+='</table>';
+    }
+    wrap.innerHTML=h; return;
+  }
+  const map={}; orders.forEach(o=>{ if(!o.guest) return; (map[o.guest]=map[o.guest]||[]).push(o); });
+  customerNames=Object.keys(map);
+  if(!customerNames.length){ wrap.innerHTML='<div class="empty">还没有客户记录。记一笔时填了客人名字就会出现在这里。</div>'; return; }
+  let h='<table><tr><th>客户</th><th>入住次数</th><th>累计利润</th><th></th></tr>';
+  customerNames.forEach((n,i)=>{ const ps=map[n].reduce((s,o)=>s+profitOf(o),0); h+=`<tr><td>${n}</td><td>${map[n].length}</td><td>¥${money(ps)}</td><td><button class="sm" onclick="showCustomer(${i})">看历史</button></td></tr>`; });
+  h+='</table>'; wrap.innerHTML=h;
+}
+function showCustomer(i){ currentCustomer=customerNames[i]; renderCustomers(); }
+let statMode='month';
+function renderStats(){
+  const wrap=$('statsWrap');
+  if(!orders.length){ wrap.innerHTML='<div class="empty">还没有订单数据，记几笔就能看日/月/年利润了。</div>'; return; }
+  const m={};
+  orders.forEach(o=>{ const d=o.checkin||''; if(!d) return; const key = statMode==='day'? d : statMode==='month'? d.slice(0,7) : d.slice(0,4); if(!m[key]) m[key]={gin:0,cost:0,profit:0}; m[key].gin+=guestIn(o); m[key].cost+=statCost(o); m[key].profit+=profitOf(o); });
+  const rows=Object.keys(m).sort().map(k=>({key:k,...m[k]}));
+  const label = statMode==='day'?'日期':statMode==='month'?'月份':'年份';
+  let gin=0,cost=0,profit=0; rows.forEach(r=>{gin+=r.gin;cost+=r.cost;profit+=r.profit;});
+  let h='<div class="row" style="margin-bottom:8px"><div class="check"><label><input type="radio" name="sm" '+(statMode==='day'?'checked':'')+' onclick="statMode=\'day\';renderStats()"> 日利润</label></div><div class="check"><label><input type="radio" name="sm" '+(statMode==='month'?'checked':'')+' onclick="statMode=\'month\';renderStats()"> 月利润</label></div><div class="check"><label><input type="radio" name="sm" '+(statMode==='year'?'checked':'')+' onclick="statMode=\'year\';renderStats()"> 年利润</label></div></div>';
+  h+='<table><tr><th>'+label+'</th><th>客收</th><th>统计成本</th><th>利润</th></tr>';
+  rows.forEach(r=>{ h+=`<tr><td>${r.key}</td><td>¥${money(r.gin)}</td><td>¥${money(r.cost)}</td><td>¥${money(r.profit)}</td></tr>`; });
+  h+=`<tr class="total"><td>合计</td><td>¥${money(gin)}</td><td>¥${money(cost)}</td><td>¥${money(profit)}</td></tr>`;
+  h+='</table>'; wrap.innerHTML=h;
+}
+let stayFilter='all';
+function renderStay(){
+  const wrap=$('stayWrap');
+  if(!orders.length){ wrap.innerHTML='<div class="empty">还没有订单，去「记一笔」加一条。</div>'; return; }
+  const sorted=[...orders].sort((a,b)=>(a.checkin||'').localeCompare(b.checkin||''));
+  let future=0,stayed=0;
+  sorted.forEach(o=>{ if(daysUntil(o.checkin)>0) future++; else stayed++; });
+  let h=`<div class="row" style="margin-bottom:10px">
+    <div class="check"><label><input type="radio" name="sf" '+(stayFilter==='all'?'checked':'')+' onclick="stayFilter=\'all\';renderStay()"> 全部（${sorted.length}）</label></div>
+    <div class="check"><label><input type="radio" name="sf" '+(stayFilter==='future'?'checked':'')+' onclick="stayFilter=\'future\';renderStay()"> 未入住（${future}）</label></div>
+    <div class="check"><label><input type="radio" name="sf" '+(stayFilter==='stayed'?'checked':'')+' onclick="stayFilter=\'stayed\';renderStay()"> 已入住（${stayed}）</label></div>
+  </div>`;
+  let list=sorted;
+  if(stayFilter==='future') list=sorted.filter(o=>daysUntil(o.checkin)>0);
+  else if(stayFilter==='stayed') list=sorted.filter(o=>daysUntil(o.checkin)<=0);
+  if(!list.length){ h+='<div class="empty">这一类暂时没有订单。</div>'; wrap.innerHTML=h; return; }
+  h+='<table><tr><th>客人</th><th>房源</th><th>房东</th><th>人数</th><th>入住</th><th>退房</th><th>状态</th></tr>';
+  list.forEach(o=>{
+    const info=houseInfo(o.house);
+    const isStayed=daysUntil(o.checkin)<=0;
+    const tag=isStayed?'<span class="tag stayed">已入住</span>':'<span class="tag future">未入住</span>';
+    h+=`<tr class="${isStayed?'stayed-row':'future-row'}"><td>${o.guest}</td><td>${info.name}</td><td>${info.landlord}</td><td>${o.guestCount?o.guestCount+' 位':'—'}</td><td>${o.checkin}</td><td>${o.checkout||'—'}</td><td>${tag}</td></tr>`;
+  });
+  h+='</table>';
+  wrap.innerHTML=h;
+}
+let calYear=null, calMonth=null, calView='month', calSel=null;
+function renderCal(){
+  const body=$('calBody'), title=$('calTitle'), detail=$('calDetail');
+  $('calModeMonth').classList.toggle('on',calView==='month');
+  $('calModeYear').classList.toggle('on',calView==='year');
+  if(calYear===null){ const n=new Date(); calYear=n.getFullYear(); calMonth=n.getMonth(); }
+  if(calView==='year'){
+    title.textContent=calYear+'年 · 全年入住高峰';
+    $('calPrev').style.display='none'; $('calNext').style.display='none';
+    const mc=[0,0,0,0,0,0,0,0,0,0,0,0];
+    orders.forEach(o=>{ if(o.checkin){ const d=new Date(o.checkin); if(d.getFullYear()===calYear) mc[d.getMonth()]++; } });
+    const maxM=Math.max(1,...mc);
+    let h='<div class="cal-year">';
+    for(let m=0;m<12;m++){
+      const lvl=mc[m]===0?0:mc[m]>=maxM?5:Math.ceil(mc[m]/maxM*4);
+      h+=`<div class="cal-m cal-${lvl}${mc[m]>0?' has':''}" onclick="calYear=${calYear};calMonth=${m};calView='month';renderCal()"><div class="mn">${m+1}月</div><div class="mc">${mc[m]} 单入住</div></div>`;
+    }
+    h+='</div><div class="hint">颜色越深 = 当月入住越多。点某个月可看当天明细。</div>';
+    body.innerHTML=h; detail.innerHTML=''; return;
+  }
+  $('calPrev').style.display=''; $('calNext').style.display='';
+  const names=['日','一','二','三','四','五','六'];
+  title.textContent=calYear+'年'+(calMonth+1)+'月';
+  const cnt={};
+  orders.forEach(o=>{ if(o.checkin){ const d=new Date(o.checkin); if(d.getFullYear()===calYear && d.getMonth()===calMonth){ const k=d.getDate(); cnt[k]=(cnt[k]||0)+1; } } });
+  const maxC=Math.max(0,...Object.values(cnt));
+  const first=new Date(calYear,calMonth,1).getDay();
+  const days=new Date(calYear,calMonth+1,0).getDate();
+  let h=names.map(n=>`<div class="cal-dow">${n}</div>`).join('');
+  for(let i=0;i<first;i++) h+='<div class="cal-cell empty"></div>';
+  for(let d=1;d<=days;d++){
+    const c=cnt[d]||0;
+    const lvl=c===0?0:c>=5?5:c>=4?4:c>=3?3:c>=2?2:1;
+    const sel=calSel===d?' style="outline:2px solid var(--mint)"':'';
+    h+=`<div class="cal-cell cal-${lvl}${c>0?' has':''}"${sel} onclick="calSel=${d};renderCal();showCalDay(${d})"><div class="d">${d}</div>${c?`<div class="n">${c} 单</div>`:''}</div>`;
+  }
+  body.innerHTML=h;
+  showCalDay(calSel);
+}
+function showCalDay(d){
+  const detail=$('calDetail');
+  if(!d){ detail.innerHTML=''; return; }
+  const y=calYear, m=calMonth+1;
+  const key=`${y}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+  const list=orders.filter(o=>o.checkin===key);
+  if(!list.length){ detail.innerHTML=`<div class="empty">${key} 当天没有入住。</div>`; return; }
+  let h=`<div class="sec">${key} 入住（${list.length} 单）</div><table><tr><th>客人</th><th>房源</th><th>房东</th><th>人数</th><th>退房</th><th>备注</th></tr>`;
+  list.forEach(o=>{ const info=houseInfo(o.house); h+=`<tr><td>${o.guest}</td><td>${info.name}</td><td>${info.landlord}</td><td>${o.guestCount?o.guestCount+' 位':'—'}</td><td>${o.checkout||'—'}</td><td class="note-cell" title="${o.note||''}">${o.note||'—'}</td></tr>`; });
+  h+='</table>';
+  detail.innerHTML=h;
+}
+function render(){ renderHousesSelect(); renderSummary(); renderRemind(); renderOrders(); renderHouses(); renderCustomers(); renderStats(); renderStay(); renderCal(); }
+function genId(){ return Date.now().toString(36)+Math.random().toString(36).slice(2,6); }
+$('smartBtn').onclick=applySmart;
+['gPrice','gClean','gDeposit','gCleanWaived','checkin','checkout','lPrice','lClean','lDeposit'].forEach(k=>$(k).addEventListener('input',updateCalc));
+function parseSmart(t){
+  const pick=re=>{const m=t.match(re);return m?m[1]:'';};
+  const r={};
+  const dates=[...t.matchAll(/(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})/g)].map(m=>m[1]+'-'+String(m[2]).padStart(2,'0')+'-'+String(m[3]).padStart(2,'0'));
+  if(dates[0]) r.checkin=dates[0];
+  if(dates[1]) r.checkout=dates[1];
+  let g=t.match(/(?:客人|客户|姓名|住客)[:：]\s*([^\s,，。\n]{1,12})/);
+  if(!g) g=t.match(/([\u4e00-\u9fa5]{1,4})(?:先生|女士|小姐|总|哥|姐)/);
+  if(g) r.guest=(g[1]||'')+(g[2]||'');
+  r.gPrice=pick(/(?:入住价格|房费|客收|收客|收款|房价|房租)[:：]?\s*[¥￥]?\s*(\d+(?:\.\d+)?)/i);
+  r.gClean=pick(/(?:清扫费|清洁费)[:：]?\s*[¥￥]?\s*(\d+(?:\.\d+)?)/i);
+  r.gDeposit=pick(/(?:已收定金|客户定金)[:：]?\s*[¥￥]?\s*(\d+(?:\.\d+)?)/i);
+  r.lPrice=pick(/(?:房东房费|房东房价|给房东房价|房东入住价格)[:：]?\s*[¥￥]?\s*(\d+(?:\.\d+)?)/i);
+  r.lClean=pick(/(?:房东清扫费|房东清洁费)[:：]?\s*[¥￥]?\s*(\d+(?:\.\d+)?)/i);
+  r.lDeposit=pick(/(?:已付定金|房东定金)[:：]?\s*[¥￥]?\s*(\d+(?:\.\d+)?)/i);
+  r.otherCost=pick(/(?:其他成本|杂费|水电)[:：]?\s*[¥￥]?\s*(\d+(?:\.\d+)?)/i);
+  r.guestCount=pick(/(?:人数|入住人数)[:：]?\s*(\d+)/);
+  r.orderAddr=pick(/(?:民宿地址)[:：]?\s*([^\s,，。\n]{1,40})/);
+  return r;
+}
+function applySmart(){
+  const t=$('smartText').value;
+  const msg=$('smartMsg');
+  if(!t.trim()){ msg.textContent='先粘贴订单文字再点解析。'; return; }
+  const r=parseSmart(t);
+  if(r.checkin) $('checkin').value=r.checkin;
+  if(r.checkout) $('checkout').value=r.checkout;
+  if(r.guest) $('guest').value=r.guest;
+  ['gPrice','gClean','gDeposit','lPrice','lClean','lDeposit','otherCost'].forEach(k=>{ if(r[k]) $(k).value=r[k]; });
+  if(r.guestCount) $('guestCount').value=r.guestCount;
+  if(r.orderAddr) $('orderAddr').value=r.orderAddr;
+  const parts=[];
+  if(r.guest) parts.push('客人 '+r.guest);
+  if(r.checkin) parts.push('入住 '+r.checkin);
+  if(r.checkout) parts.push('退房 '+r.checkout);
+  if(r.gPrice) parts.push('客户每晚价 '+r.gPrice);
+  if(r.gClean) parts.push('客清扫费 '+r.gClean);
+  if(r.gDeposit) parts.push('已收定金 '+r.gDeposit);
+  if(r.lPrice) parts.push('房东每晚价 '+r.lPrice);
+  if(r.lClean) parts.push('房东清扫费 '+r.lClean);
+  if(r.lDeposit) parts.push('已付定金 '+r.lDeposit);
+  if(r.otherCost) parts.push('其他成本 '+r.otherCost);
+  if(r.guestCount) parts.push('入住人数 '+r.guestCount);
+  if(r.orderAddr) parts.push('民宿地址 '+r.orderAddr);
+  updateCalc();
+  msg.innerHTML = parts.length ? ('✅ 已识别并填入：'+parts.join('，')+'。请核对无误后点「保存」（尾款会自动算）。') : '⚠️ 没识别出明确字段，可能文字格式不同，请手动填或调整后再试。';
+}
+let editingId=null;
+function updateCalc(){
+  const n=nightsBetween($('checkin').value,$('checkout').value);
+  $('gNights').value=n;
+  const gc=$('gCleanWaived').checked?0:(Number($('gClean').value)||0);
+  const gBal=Math.max(0,(Number($('gPrice').value)||0)*n+gc-(Number($('gDeposit').value)||0));
+  $('gCalc').innerHTML='待收尾款（自动算出）：<b>¥'+money(gBal)+'</b> ＝ 每晚价 ¥'+money($('gPrice').value||0)+' × '+n+' 晚 ＋ 清扫费 ¥'+money(gc)+' − 已收定金 ¥'+money($('gDeposit').value||0);
+  const lBal=Math.max(0,(Number($('lPrice').value)||0)*n+(Number($('lClean').value)||0)-(Number($('lDeposit').value)||0));
+  $('lCalc').innerHTML='待付房东尾款（自动算出）：<b>¥'+money(lBal)+'</b> ＝ 每晚价 ¥'+money($('lPrice').value||0)+' × '+n+' 晚 ＋ 房东清扫费 ¥'+money($('lClean').value||0)+' − 已付定金 ¥'+money($('lDeposit').value||0);
+}
+$('saveBtn').onclick=()=>{
+  const guest=$('guest').value.trim(); const house=$('house').value;
+  const checkin=$('checkin').value; const checkout=$('checkout').value;
+  const gPrice=$('gPrice').value; const gClean=$('gClean').value; const gDeposit=$('gDeposit').value; const gCleanWaived=$('gCleanWaived').checked;
+  const lPrice=$('lPrice').value; const lClean=$('lClean').value; const lDeposit=$('lDeposit').value; const lPaid=$('lPaid').checked;
+  const otherCost=$('otherCost').value;
+  const guestCount=$('guestCount').value;
+  const orderAddr=$('orderAddr').value.trim();
+  const note=$('note').value.trim();
+  if(!guest){ alert('先填客人名字'); return; }
+  if(!checkin){ alert('先填入住日期'); return; }
+  const obj={id:editingId||genId(),guest,house,checkin,checkout,
+    gPrice:gPrice||0,gClean:gClean||0,gDeposit:gDeposit||0,gCleanWaived:!!gCleanWaived,
+    lPrice:lPrice||0,lClean:lClean||0,lDeposit:lDeposit||0,lPaid:!!lPaid,
+    otherCost:otherCost||0,guestCount:guestCount||0,orderAddr:orderAddr,note:note,nightly:true};
+  if(editingId){
+    const idx=orders.findIndex(o=>o.id===editingId);
+    if(idx>=0) orders[idx]=obj;
+    editingId=null;
+    $('saveBtn').textContent='保存';
+  } else {
+    orders.push(obj);
+  }
+  ['guest','gPrice','gClean','gDeposit','lPrice','lClean','lDeposit','otherCost','guestCount','orderAddr','note'].forEach(k=>$(k).value='');
+  $('checkin').value='';$('checkout').value='';$('gCleanWaived').checked=false;$('lPaid').checked=false;
+  $('gNights').value='';
+  $('gCalc').innerHTML='待收尾款（自动算出）：<b>¥0</b>';
+  $('lCalc').innerHTML='待付房东尾款（自动算出）：<b>¥0</b>';
+  save();
+};
+$('addHouse').onclick=()=>{
+  const landlord=$('landlord').value.trim(); const name=$('hname').value.trim(); const addr=$('haddr').value.trim();
+  if(!name){ alert('先填房源名'); return; }
+  houses.push({id:genId(),landlord:landlord||'—',name,addr:addr||'—'});
+  ['landlord','hname','haddr'].forEach(k=>$(k).value='');
+  save();
+};
+function delOrder(id){ if(confirm('确定删除这条订单？')){ orders=orders.filter(o=>o.id!==id); save(); } }
+function editOrder(id){
+  const o=orders.find(x=>x.id===id); if(!o) return;
+  editingId=id;
+  $('guest').value=o.guest||'';
+  $('house').value=o.house||'';
+  $('note').value=o.note||'';
+  $('guestCount').value=o.guestCount||'';
+  $('orderAddr').value=o.orderAddr||'';
+  $('checkin').value=o.checkin||'';
+  $('checkout').value=o.checkout||'';
+  $('gPrice').value=o.gPrice||0;
+  $('gClean').value=o.gClean||0;
+  $('gDeposit').value=o.gDeposit||0;
+  $('gCleanWaived').checked=!!o.gCleanWaived;
+  $('lPrice').value=o.lPrice||0;
+  $('lClean').value=o.lClean||0;
+  $('lDeposit').value=o.lDeposit||0;
+  $('lPaid').checked=!!o.lPaid;
+  $('otherCost').value=o.otherCost||0;
+  $('saveBtn').textContent='更新此订单';
+  updateCalc();
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+function delHouse(id){ if(confirm('确定删除这个房源？')){ houses=houses.filter(h=>h.id!==id); save(); } }
+function showTab(name){
+  [['orders','tabOrders'],['houses','tabHouses'],['customers','tabCustomers'],['stats','tabStats'],['stay','tabStay'],['cal','tabCal'],['settings','tabSettings']].forEach(([t,id])=>{
+    $(id).classList.toggle('on',t===name); $(t+'Card').style.display = t===name?'block':'none';
+  });
+  if(name==='stats') renderStats();
+  if(name==='customers') renderCustomers();
+  if(name==='stay') renderStay();
+  if(name==='cal') renderCal();
+}
+$('tabOrders').onclick=()=>showTab('orders');
+$('tabHouses').onclick=()=>showTab('houses');
+$('tabCustomers').onclick=()=>showTab('customers');
+$('tabStats').onclick=()=>showTab('stats');
+$('tabStay').onclick=()=>showTab('stay');
+$('tabCal').onclick=()=>showTab('cal');
+$('tabSettings').onclick=()=>showTab('settings');
+$('calModeMonth').onclick=()=>{calView='month';renderCal();};
+$('calModeYear').onclick=()=>{calView='year';renderCal();};
+$('calPrev').onclick=()=>{ calMonth--; if(calMonth<0){calMonth=11;calYear--;} calSel=null; renderCal(); };
+$('calNext').onclick=()=>{ calMonth++; if(calMonth>11){calMonth=0;calYear++;} calSel=null; renderCal(); };
+$('exportBtn').onclick=exportCSV;
+$('orderSearch').addEventListener('input',renderOrders);
+$('backupBtn').onclick=exportBackup;
+$('importBtn').onclick=()=>$('importFile').click();
+$('importFile').onchange=e=>{ if(e.target.files[0]) importBackup(e.target.files[0]); e.target.value=''; };
+function exportBackup(){
+  const data={ app:'mh', version:2, exportedAt:new Date().toISOString(), orders, houses, settings };
+  const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='民宿工作台备份_'+new Date().toISOString().slice(0,10)+'.json'; a.click();
+}
+function importBackup(file){
+  const reader=new FileReader();
+  reader.onload=()=>{
+    try{
+      const d=JSON.parse(reader.result);
+      if(!d || !Array.isArray(d.orders)){ alert('文件格式不对，不是有效的备份文件'); return; }
+      if(!confirm('导入会覆盖当前所有数据，确定继续？建议先导出一次当前备份。')) return;
+      orders=d.orders||[]; houses=d.houses||[]; settings=d.settings||{};
+      localStorage.setItem(LS_ORDERS,JSON.stringify(orders));
+      localStorage.setItem(LS_HOUSES,JSON.stringify(houses));
+      localStorage.setItem(LS_SETTINGS,JSON.stringify(settings));
+      loadSettings(); save();
+      alert('导入成功，共 '+orders.length+' 条订单');
+    }catch(e){ alert('解析失败：'+e.message); }
+  };
+  reader.readAsText(file);
+}
+function exportCSV(){
+  if(!orders.length){ alert('还没有订单可导出'); return; }
+  const head=['客人','民宿地址','房源','房东','入住','退房','入住晚数','入住人数','客户每晚价','客户清扫费','客户清扫费免除','已收定金','客户尾款(自动)','房东每晚价','房东清扫费','已付定金','房东尾款(自动)','房东尾款已付','其他成本','备注'];
+  const rows=orders.map(o=>{ const info=houseInfo(o.house); const n=nightsOf(o); return [o.guest,o.orderAddr||'',info.name,info.landlord,o.checkin,o.checkout||'',n,o.guestCount||'',o.gPrice,o.gClean,o.gCleanWaived?'免':'否',o.gDeposit,gBalanceOf(o),o.lPrice,o.lClean,o.lDeposit,lBalanceOf(o),o.lPaid?'是':'否',o.otherCost,o.note||'']; });
+  const csv=[head,...rows].map(r=>r.map(c=>'"'+String(c).replace(/"/g,'""')+'"').join(',')).join('\n');
+  const blob=new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='民宿订单_'+new Date().toISOString().slice(0,10)+'.csv'; a.click();
+}
+const LS_SETTINGS='mh_settings';
+let settings=JSON.parse(localStorage.getItem(LS_SETTINGS)||'{}');
+function loadSettings(){ $('mineName').value=settings.mineName||''; $('mineTel').value=settings.mineTel||''; $('mineAddr').value=settings.mineAddr||''; $('sbUrl').value=settings.sbUrl||''; $('sbKey').value=settings.sbKey||''; }
+function saveSettings(){ settings=Object.assign({},settings,{mineName:$('mineName').value.trim(),mineTel:$('mineTel').value.trim(),mineAddr:$('mineAddr').value.trim()}); localStorage.setItem(LS_SETTINGS,JSON.stringify(settings)); }
+['mineName','mineTel','mineAddr'].forEach(k=>$(k).addEventListener('input',saveSettings));
+$('sbEnable').addEventListener('click',enableSync);
+$('sbSql').addEventListener('click',copySql);
+$('sbDisable').addEventListener('click',disableSync);
+$('sbNow').addEventListener('click',syncNow);
+function openConfirm(id){
+  const o=orders.find(x=>x.id===id); if(!o) return;
+  const name=settings.mineName||'我的日本民宿';
+  const addr=o.orderAddr||settings.mineAddr||'（请在「设置」里填写民宿地址）';
+  const gIn=guestIn(o);
+  const cnt=o.guestCount?o.guestCount+' 位':'—';
+  const note=o.note||'无';
+  const n=nightsOf(o);
+  const txt='【'+name+'】入住确认单\n─────────────────\n尊敬的 '+o.guest+'：\n\n欢迎您选择 '+name+'，我们已为您预留房间。以下为您的入住信息，请核对：\n\n■ 入住日期：'+o.checkin+'\n■ 退房日期：'+(o.checkout||'—')+'\n■ 入住人数：'+cnt+'\n■ 民宿地址：'+addr+'\n■ 订单金额：房费 ¥'+money(o.gPrice*n)+'（¥'+money(o.gPrice)+'/晚 × '+n+'晚）＋ 清扫费 ¥'+money(guestClean(o))+' = 合计 ¥'+money(gIn)+'\n   （已付定金 ¥'+money(o.gDeposit)+'，尾款 ¥'+money(gBalanceOf(o))+'）\n■ 您的备注：'+note+'\n\n【温馨提示】\n· 入住办理时间一般为 15:00 后，退房时间为 11:00 前，如有特殊需求请提前联系我们。\n· 我们已为您备好干净整洁的房间，期待您的到来，祝您旅途愉快！';
+  $('receiptText').value=txt;
+  $('receiptSub').textContent=name;
+  $('receiptBody').innerHTML='<div class="hi"><div class="ttl">尊敬的 '+o.guest+'：</div><div style="margin:6px 0 2px">欢迎您选择 '+name+'，我们已为您预留房间。以下为您的入住信息，请核对：</div>'
+    +'<div class="kv"><span class="k">入住日期</span><span class="v">'+o.checkin+'</span></div>'
+    +'<div class="kv"><span class="k">退房日期</span><span class="v">'+(o.checkout||'—')+'</span></div>'
+    +'<div class="kv"><span class="k">入住人数</span><span class="v">'+cnt+'</span></div>'
+    +'<div class="kv"><span class="k">民宿地址</span><span class="v">'+addr+'</span></div>'
+    +'<div class="kv"><span class="k">订单金额</span><span class="v">房费 ¥'+money(o.gPrice*n)+'（¥'+money(o.gPrice)+'/晚 × '+n+'晚）＋ 清扫费 ¥'+money(guestClean(o))+' = 合计 ¥'+money(gIn)+'</span></div>'
+    +'<div class="kv"><span class="k">付款进度</span><span class="v">已付定金 ¥'+money(o.gDeposit)+'，尾款 ¥'+money(gBalanceOf(o))+'</span></div>'
+    +'<div class="kv"><span class="k">您的备注</span><span class="v">'+note+'</span></div></div>'
+    +'<div class="tip">【温馨提示】<br>· 入住办理时间一般为 15:00 后，退房时间为 11:00 前，如有特殊需求请提前联系我们。<br>· 我们已为您备好干净整洁的房间，期待您的到来，祝您旅途愉快！</div>';
+  $('modalMask').classList.add('show');
+}
+function closeConfirm(){ $('modalMask').classList.remove('show'); }
+function copyConfirm(){ const t=$('receiptText').value; if(navigator.clipboard&&navigator.clipboard.writeText){ navigator.clipboard.writeText(t).then(()=>alert('已复制，可粘贴到微信发给客人')).catch(()=>fallbackCopy()); } else { fallbackCopy(); } }
+function fallbackCopy(){ const ta=$('receiptText'); ta.style.display='block'; ta.select(); document.execCommand('copy'); ta.style.display='none'; alert('已复制，可粘贴到微信发给客人'); }
+function printConfirm(){ const w=window.open('','_blank'); if(!w){ alert('浏览器拦截了新窗口，请允许弹窗后重试'); return; } w.document.write('<pre style="font-family:inherit;white-space:pre-wrap;padding:28px;line-height:1.9;color:#333">'+$('receiptText').value.replace(/&/g,'&amp;').replace(/</g,'&lt;')+'</pre>'); w.document.close(); w.print(); }
+loadSettings();
+initSupabase();
+render();
+if(sb){
+  setSbText('⏳ 正在连接云端…'); sbStatus('wait','⏳ 正在连接云端…');
+  (async()=>{
+    const {error}=await sb.from('mh_sync').select('id').limit(1);
+    if(error && /relation|does not exist|404|42P01|schema/i.test(error.message||String(error.code||''))){
+      sbStatus('warn','⚠️ 已配置，还差一步：建表');
+      setSbText('⚠️ 已配置云端，还差一步：建表（见设置页）');
+      $('sbHelp').style.display='block';
+      $('sbHelp').innerHTML='✅ 已配置 Supabase，但云端还差一个数据表。请按以下操作（<b>只需做一次</b>）：<br>① 打开 <a href="https://supabase.com/dashboard" target="_blank">Supabase 控制台</a> → 你的项目 → 左侧 <b>SQL Editor</b>；<br>② 点本页「📋 复制建表SQL」按钮，把 SQL 粘贴进去，点 <b>Run</b>；<br>③ 刷新页面，即自动开始同步。';
+      $('sbDisable').style.display='inline-block';
+    } else if(error){
+      sbStatus('bad','❌ 连接失败：'+(error.message||error.code));
+      setSbText('❌ 云端连接失败：'+(error.message||error.code));
+      $('sbDisable').style.display='inline-block';
+    } else {
+      sbStatus('ok','🟢 云端同步已开启（手机/电脑自动同步）');
+      setSbText('☁️ 云端同步已开启（手机/电脑自动同步）');
+      $('sbDisable').style.display='inline-block';
+      pullSync(); setInterval(()=>pullSync(),15000);
+    }
+  })();
+} else {
+  sbStatus('off','⚪ 未配置（本地模式）');
+  setSbText('💾 本地模式（未配置云端同步，请用「备份」按钮防丢）');
+}
+</script>
+</body>
+</html>
