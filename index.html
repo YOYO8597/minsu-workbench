@@ -154,6 +154,10 @@
   .pill.off{background:#EFEAE3;color:#9A9088;border:1px solid #E0D8CE}
   .sb-help a{color:#5A8A8C;font-weight:700}
   .sb-help b{color:#4D4542}
+  .wsbar{display:flex;align-items:center;gap:10px;margin:10px 0 4px;flex-wrap:wrap}
+  .ws-ico{font-size:14px;font-weight:700;color:#5A8A8C;white-space:nowrap}
+  .ws-select{flex:1;min-width:160px;max-width:380px;padding:9px 12px;border:1px solid #E0D8CE;border-radius:12px;font-size:15px;background:#FFFBF5;color:var(--charcoal)}
+  .ws-select:focus{outline:none;border-color:var(--mint);box-shadow:0 0 0 3px rgba(135,193,187,.25)}
   /* 日历 */
   #calBody{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
   .cal-nav{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
@@ -223,6 +227,12 @@
 </head>
 <body>
 <h1>🏠 民宿统计工作台</h1>
+<div class="wsbar">
+  <span class="ws-ico">🗂️ 工作台</span>
+  <select id="wsSelect" class="ws-select"></select>
+  <button class="sm" id="wsAdd">＋ 新建</button>
+  <button class="sm ghost" id="wsDel">删</button>
+</div>
 <div id="syncBar" class="hint"><span id="sbText"></span><button class="sm now" id="sbNow">🔄 立即同步</button></div>
 
 <div class="card summary" id="summary"></div>
@@ -407,26 +417,76 @@ orders=orders.map(o=>{
 });
 localStorage.setItem(LS_ORDERS,JSON.stringify(orders));
 const $=id=>document.getElementById(id);
+
+/* ===== 多工作台（不同生意独立） ===== */
+const LS_WS='mh_ws';
+let wsList=[], currentWs='', wsData={};
+function genWsId(){ return 'ws_'+Date.now().toString(36)+Math.random().toString(36).slice(2,6); }
+function persistWs(){ wsData[currentWs]={orders,houses,settings}; localStorage.setItem(LS_WS, JSON.stringify({list:wsList,current:currentWs,data:wsData})); }
+function loadAll(){
+  const raw=localStorage.getItem(LS_WS);
+  if(raw){ try{ const w=JSON.parse(raw); wsList=w.list||[]; currentWs=w.current||''; wsData=w.data||{}; }catch(e){ wsList=[]; wsData={}; } }
+  if(!wsList.length){
+    const oldOrders=JSON.parse(localStorage.getItem(LS_ORDERS)||'[]');
+    const oldHouses=JSON.parse(localStorage.getItem(LS_HOUSES)||'[]');
+    const oldSettings=JSON.parse(localStorage.getItem(LS_SETTINGS)||'{}');
+    const id=genWsId();
+    wsList=[{id,name:'默认工作台'}]; currentWs=id;
+    wsData={ [id]:{orders:oldOrders,houses:oldHouses,settings:oldSettings} };
+    persistWs();
+  }
+  if(!wsData[currentWs]) currentWs=wsList[0].id;
+  activateWs(currentWs);
+}
+function activateWs(id){
+  currentWs=id; const d=wsData[id];
+  orders=d.orders||[]; houses=d.houses||[]; settings=d.settings||{};
+  const s=$('orderSearch'); if(s) s.value='';
+  loadSettings(); renderWsSwitch(); render();
+}
+function renderWsSwitch(){
+  const sel=$('wsSelect'); if(!sel) return;
+  sel.innerHTML=wsList.map(w=>`<option value="${w.id}">${w.name}</option>`).join('');
+  sel.value=currentWs;
+}
+function switchWs(id){ persistWs(); activateWs(id); }
+function addWs(){
+  const name=prompt('给新工作台起个名字（如：东京民宿 / 副业记账）：','新工作台');
+  if(name===null) return;
+  const id=genWsId();
+  wsList.push({id,name:name.trim()||'新工作台'});
+  wsData[id]={orders:[],houses:[],settings:{mineName:'',mineTel:'',mineAddr:'',sbUrl:'',sbKey:'',sbConfigured:false}};
+  persistWs(); activateWs(id);
+}
+function delWs(){
+  if(wsList.length<=1){ alert('至少保留一个工作台，无法删除。'); return; }
+  const cur=wsList.find(x=>x.id===currentWs);
+  if(!confirm('确定删除工作台「'+(cur?cur.name:'')+'」？该工作台下的所有订单和房源将一并删除，不可恢复。')) return;
+  delete wsData[currentWs];
+  wsList=wsList.filter(x=>x.id!==currentWs);
+  currentWs=wsList[0].id;
+  persistWs(); activateWs(currentWs);
+}
 const DEFAULT_SB_URL='https://pgekzatgufjzxuvmdfxe.supabase.co';
 const DEFAULT_SB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBnZWt6YXRndWZqenh1dm1kZnhlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODYwNTQ1NjQsImV4cCI6MjEwMTYzMDU2NH0.4ntL_R-Ean-FgpkBBnpZqtmR3b6-Ibf4FbIKCqqXAk4';
 let sb=null;
 function initSupabase(){
   if(!settings.sbConfigured && (!settings.sbUrl || !settings.sbKey)){
     settings.sbUrl=DEFAULT_SB_URL; settings.sbKey=DEFAULT_SB_KEY; settings.sbConfigured=true;
-    try{ localStorage.setItem(LS_SETTINGS,JSON.stringify(settings)); }catch(e){}
+    try{ persistWs(); }catch(e){}
   }
   const url=settings.sbUrl||'', key=settings.sbKey||'';
   sb=null;
   if(url && key && typeof supabase!=='undefined'){ try{ sb=supabase.createClient(url,key); }catch(e){ sb=null; } }
 }
 let localSavedAt=Date.now();
-async function pushSync(){ if(!sb) return; try{ await sb.from('mh_sync').upsert({id:'main',payload:{orders,houses,settings},updated_at:new Date().toISOString()}); localSavedAt=Date.now(); }catch(e){} }
-async function pullSync(){ if(!sb) return; try{ const {data,error}=await sb.from('mh_sync').select('payload,updated_at').eq('id','main').single(); if(error) return; if(data&&data.updated_at){ const ct=new Date(data.updated_at).getTime(); if(ct>localSavedAt){ const p=data.payload||{}; orders=p.orders||[]; houses=p.houses||[]; settings=Object.assign({},settings,p.settings||{}); localStorage.setItem(LS_ORDERS,JSON.stringify(orders)); localStorage.setItem(LS_HOUSES,JSON.stringify(houses)); localStorage.setItem(LS_SETTINGS,JSON.stringify(settings)); loadSettings(); initSupabase(); localSavedAt=ct; render(); } } }catch(e){} }
+async function pushSync(){ if(!sb) return; try{ persistWs(); const blob={list:wsList,current:currentWs,data:wsData}; await sb.from('mh_sync').upsert({id:'main',payload:{ws:blob},updated_at:new Date().toISOString()}); localSavedAt=Date.now(); }catch(e){} }
+async function pullSync(){ if(!sb) return; try{ const {data,error}=await sb.from('mh_sync').select('payload,updated_at').eq('id','main').single(); if(error) return; if(data&&data.updated_at){ const ct=new Date(data.updated_at).getTime(); if(ct>localSavedAt){ const w=(data.payload&&data.payload.ws)||{}; wsList=w.list||[]; currentWs=w.current||(wsList[0]&&wsList[0].id); wsData=w.data||{}; localStorage.setItem(LS_WS,JSON.stringify({list:wsList,current:currentWs,data:wsData})); activateWs(currentWs); localSavedAt=ct; } } }catch(e){} }
 function sbStatus(cls,txt){ const s=$('sbStatus'); if(!s) return; s.className='pill '+cls; s.textContent=txt; }
 async function enableSync(){
   const url=$('sbUrl').value.trim(), key=$('sbKey').value.trim();
   if(!url||!key){ alert('请先填写 Supabase 项目 URL 和 anon 密钥'); return; }
-  settings.sbUrl=url; settings.sbKey=key; localStorage.setItem(LS_SETTINGS,JSON.stringify(settings));
+  settings.sbUrl=url; settings.sbKey=key; persistWs();
   initSupabase();
   if(!sb){ sbStatus('bad','❌ 初始化失败（密钥格式可能有误）'); return; }
   sbStatus('wait','⏳ 正在连接云端…');
@@ -452,7 +512,7 @@ function copySql(){
 function fallbackCopySql(sql){ const ta=document.createElement('textarea'); ta.value=sql; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta); alert('已复制建表 SQL，去 Supabase 控制台 SQL Editor 粘贴并 Run 即可'); }
 function disableSync(){
   if(!confirm('确定断开云端同步？本地数据会保留，云端不再更新。')) return;
-  settings.sbUrl=''; settings.sbKey=''; localStorage.setItem(LS_SETTINGS,JSON.stringify(settings));
+  settings.sbUrl=''; settings.sbKey=''; persistWs();
   initSupabase();
   sbStatus('off','⚪ 已断开（本地模式）');
   $('sbDisable').style.display='none';
@@ -472,7 +532,7 @@ function daysUntil(dateStr){ if(!dateStr) return 999; const d=new Date(dateStr);
 function money(n){ return (Number(n)||0).toLocaleString('zh-CN',{maximumFractionDigits:0}); }
 function nightsBetween(a,b){ if(!a||!b) return 0; const d1=new Date(a), d2=new Date(b); d1.setHours(0,0,0,0); d2.setHours(0,0,0,0); return Math.max(0, Math.round((d2-d1)/86400000)); }
 function nightsOf(o){ return nightsBetween(o.checkin,o.checkout); }
-function save(){ localStorage.setItem(LS_ORDERS,JSON.stringify(orders)); localStorage.setItem(LS_HOUSES,JSON.stringify(houses)); render(); pushSync(); }
+function save(){ persistWs(); render(); pushSync(); }
 function renderHousesSelect(){ const s=$('house'); s.innerHTML='<option value="">— 选房源 —</option>'+houses.map(h=>`<option value="${h.id}">${h.name}（${h.landlord}）</option>`).join(''); }
 function houseInfo(id){ const h=houses.find(x=>x.id===id); return h?{name:h.name,landlord:h.landlord}:{name:'—',landlord:'—'}; }
 function guestClean(o){ return o.gCleanWaived?0:(Number(o.gClean)||0); }
@@ -850,12 +910,15 @@ function exportCSV(){
 const LS_SETTINGS='mh_settings';
 let settings=JSON.parse(localStorage.getItem(LS_SETTINGS)||'{}');
 function loadSettings(){ $('mineName').value=settings.mineName||''; $('mineTel').value=settings.mineTel||''; $('mineAddr').value=settings.mineAddr||''; $('sbUrl').value=settings.sbUrl||''; $('sbKey').value=settings.sbKey||''; }
-function saveSettings(){ settings=Object.assign({},settings,{mineName:$('mineName').value.trim(),mineTel:$('mineTel').value.trim(),mineAddr:$('mineAddr').value.trim()}); localStorage.setItem(LS_SETTINGS,JSON.stringify(settings)); }
+function saveSettings(){ settings=Object.assign({},settings,{mineName:$('mineName').value.trim(),mineTel:$('mineTel').value.trim(),mineAddr:$('mineAddr').value.trim()}); persistWs(); }
 ['mineName','mineTel','mineAddr'].forEach(k=>$(k).addEventListener('input',saveSettings));
 $('sbEnable').addEventListener('click',enableSync);
 $('sbSql').addEventListener('click',copySql);
 $('sbDisable').addEventListener('click',disableSync);
 $('sbNow').addEventListener('click',syncNow);
+$('wsSelect').addEventListener('change',e=>switchWs(e.target.value));
+$('wsAdd').addEventListener('click',addWs);
+$('wsDel').addEventListener('click',delWs);
 function openConfirm(id){
   const o=orders.find(x=>x.id===id); if(!o) return;
   const name=settings.mineName||'我的日本民宿';
@@ -882,7 +945,7 @@ function closeConfirm(){ $('modalMask').classList.remove('show'); }
 function copyConfirm(){ const t=$('receiptText').value; if(navigator.clipboard&&navigator.clipboard.writeText){ navigator.clipboard.writeText(t).then(()=>alert('已复制，可粘贴到微信发给客人')).catch(()=>fallbackCopy()); } else { fallbackCopy(); } }
 function fallbackCopy(){ const ta=$('receiptText'); ta.style.display='block'; ta.select(); document.execCommand('copy'); ta.style.display='none'; alert('已复制，可粘贴到微信发给客人'); }
 function printConfirm(){ const w=window.open('','_blank'); if(!w){ alert('浏览器拦截了新窗口，请允许弹窗后重试'); return; } w.document.write('<pre style="font-family:inherit;white-space:pre-wrap;padding:28px;line-height:1.9;color:#333">'+$('receiptText').value.replace(/&/g,'&amp;').replace(/</g,'&lt;')+'</pre>'); w.document.close(); w.print(); }
-loadSettings();
+loadAll();
 initSupabase();
 render();
 if(sb){
